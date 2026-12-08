@@ -26,14 +26,48 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
-  // The model in one function: the page recomputes a row from the snapshot figures and checks the
+  function fmtFixed(n, digits) {
+    return typeof n === 'number' && isFinite(n) ? n.toFixed(digits) : 'n/a';
+  }
+  function countOf(value, fallback) {
+    if (typeof value === 'number' && isFinite(value)) return value;
+    if (Array.isArray(value)) return value.length;
+    return fallback;
+  }
+  function protocolsScanned() {
+    return countOf(DATA.protocols_total, countOf(DATA.protocols, (DATA.board_size || 0) + (DATA.live_size || 0)));
+  }
+  function rowsScored() {
+    return countOf(DATA.rows_scored, (DATA.board_size || 0) + (DATA.live_size || 0));
+  }
+  function watchlistSize() {
+    return countOf(DATA.watchlist, DATA.watchlist_size);
+  }
+  function fitLine() {
+    var f = DATA.fit || {};
+    return 'fit log(mcap) = ' + fmtFixed(f.a, 2) + ' + ' + fmtFixed(f.b, 2) + ' log(TVL), n=' +
+      (f.n === null || f.n === undefined ? 'n/a' : f.n) + ', R²=' + fmtFixed(f.r2, 2);
+  }
+  function bandText(row) {
+    return fmtUsd(row.band_low) + ' \u2013 ' + fmtUsd(row.band_high);
+  }
+  function floatShareOf(row) {
+    return row.float_share === null || row.float_share === undefined ? 0.25 : row.float_share;
+  }
+  function mcapTvl(row) {
+    if (!row.tvl_usd || row.mcap_usd === null || row.mcap_usd === undefined || !isFinite(row.mcap_usd)) return 'n/a';
+    return (row.mcap_usd / row.tvl_usd).toFixed(2) + '\u00d7';
+  }
+  // The fitted model in one function: the page recomputes a row from the snapshot figures and checks the
   // number board.json carries, so the page's code and the board's data are visibly the same arithmetic.
-  function impliedOf(row, model) {
-    var growth = Math.min(model.growth_cap, Math.max(model.growth_floor, row.change_7d === null || row.change_7d === undefined ? 0 : row.change_7d));
-    var growthMult = 1 + (growth / 100) * model.growth_weight;
+  function impliedOf(row, model, fit) {
+    var f = fit || DATA.fit || {};
+    var projected = row.tvl_usd > 0 ? Math.exp(f.a + f.b * Math.log(row.tvl_usd)) : 0;
+    var growth = row.change_7d === null || row.change_7d === undefined ? null : Math.min(model.growth_cap, Math.max(model.growth_floor, row.change_7d));
+    var growthMult = growth === null ? 1 : 1 + (growth / 100) * model.growth_weight;
     var age = row.age_days === null || row.age_days === undefined ? model.unknown_age_days : row.age_days;
-    var maturity = model.maturity_floor + (Math.min(Math.max(age, 0), model.maturity_days) / model.maturity_days) * model.maturity_range;
-    return Math.max(1, Math.round(row.tvl_usd * model.base_multiple * growthMult * maturity));
+    var maturity = 0.70 + (Math.min(Math.max(age, 0), model.maturity_days) / model.maturity_days) * 0.30;
+    return Math.max(1, Math.round(projected * growthMult * maturity * floatShareOf(row)));
   }
 
   function el(tag, attrs) {
@@ -149,14 +183,27 @@
     });
   }
 
+  function statsStrip() {
+    return el('div', { class: 'stats' },
+      el('div', { class: 'stat' }, el('span', { text: 'Snapshot date' }), el('b', { class: 'num', text: DATA.as_of })),
+      el('div', { class: 'stat' }, el('span', { text: 'Protocols scanned' }), el('b', { class: 'num', text: String(protocolsScanned()) })),
+      el('div', { class: 'stat' }, el('span', { text: 'Rows scored' }), el('b', { class: 'num', text: String(rowsScored()) })),
+      el('div', { class: 'stat' }, el('span', { text: 'Watchlist size' }), el('b', { class: 'num', text: String(watchlistSize()) })),
+      el('div', { class: 'stat stat-fit' }, el('span', { text: 'Fitted model' }), el('b', { class: 'num', text: fitLine() }))
+    );
+  }
+
   function header() {
     return el('header', { class: 'top' },
-      el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'brand-name', text: 'Token Radar' })),
-      el('div', { class: 'top-meta' },
-        el('span', { text: 'Snapshot ' + DATA.as_of }),
-        el('span', { text: 'DefiLlama protocol index' }),
-        el('span', { text: DATA.model_version + ' model' })
-      )
+      el('div', { class: 'top-row' },
+        el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'brand-name', text: 'Token Radar' })),
+        el('div', { class: 'top-meta' },
+          el('span', { text: 'Snapshot ' + DATA.as_of }),
+          el('span', { text: 'DefiLlama protocol index' }),
+          el('span', { text: 'Fitted log-log model' })
+        )
+      ),
+      statsStrip()
     );
   }
 
@@ -164,7 +211,7 @@
     return el('section', { class: 'lede' },
       el('div', null,
         el('h1', { text: DATA.watchlist_size + ' watchlist protocols, ranked by implied value' }),
-        el('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL and no token on record. The early radar adds ' + DATA.early_size + ' pre-token protocols below that floor. Implied value is a model, not a promise.' })
+        el('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL and no token on record. The early radar adds ' + DATA.early_size + ' pre-token protocols below that floor. Implied value is projected from a fitted log-log line, tilted by seven-day growth and maturity and scaled by a 0.25 float share. An implied value is a projection of a launch, not a promise that one comes.' })
       ),
       el('div', { class: 'facts' },
         el('div', { class: 'fact' }, el('span', { text: 'Watchlist covered' }), el('b', { text: DATA.watchlist_size + ' / ' + DATA.watchlist_size })),
@@ -231,10 +278,13 @@
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + growthClass, text: growth }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
-        el('td', null, el('div', { class: 'implied' },
-          el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
-          el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
-        )),
+        el('td', null,
+          el('div', { class: 'implied' },
+            el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
+            el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
+          ),
+          el('div', { class: 'sub band', text: bandText(r) })
+        ),
         el('td', null, el('span', { class: 'status', text: 'no token' }))
       );
       tbody.appendChild(tr);
@@ -281,15 +331,54 @@
     );
   }
 
+  function livePanel() {
+    var rows = DATA.live.slice(0, 24);
+    var tbody = el('tbody');
+    rows.forEach(function (r) {
+      tbody.appendChild(el('tr', null,
+        el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: r.category || 'Other' }))),
+        el('td', { class: 'sub', text: r.chains && r.chains.length ? r.chains[0] : 'an unnamed chain' }),
+        el('td', { class: 'num', text: fmtUsd(r.mcap_usd) }),
+        el('td', { class: 'num', text: mcapTvl(r) })
+      ));
+    });
+    return el('section', { class: 'panel live-panel' },
+      el('div', { class: 'panel-head' },
+        el('h2', { text: 'Live tokens' }),
+        el('p', { class: 'sub', text: 'These are what the market pays for comparable protocols.' })
+      ),
+      el('div', { class: 'table-wrap' },
+        el('table', null,
+          el('thead', null, el('tr', null,
+            el('th', { scope: 'col', text: 'Protocol' }),
+            el('th', { scope: 'col', text: 'Chain' }),
+            el('th', { scope: 'col', text: 'Real market cap' }),
+            el('th', { scope: 'col', text: 'Market cap / TVL' })
+          )),
+          tbody
+        )
+      )
+    );
+  }
+
   function modelPanel() {
     var m = DATA.model;
+    var f = DATA.fit || {};
+    var floatShare = DATA.rows && DATA.rows.length > 0 ? floatShareOf(DATA.rows[0]) : 0.25;
     return el('section', { class: 'panel model' },
       el('h2', { text: 'How implied value is computed' }),
-      el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
+      el('p', { class: 'sub', text: 'Every row is scored by one fitted function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
+      el('div', { class: 'formula' }, fitLine()),
       el('div', { class: 'formula' },
-        'implied = round( tvl_usd x ' + m.base_multiple + ' x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') )'
+        'projected = exp(' + fmtFixed(f.a, 2) + ' + ' + fmtFixed(f.b, 2) + ' x log(tvl_usd))',
+        el('br'),
+        'growth = 1 + ' + m.growth_weight + ' x clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100  (neutral when change_7d is unreported)',
+        el('br'),
+        'maturity = 0.70 + 0.30 x min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + '  (' + m.unknown_age_days + ' days assumed when listed_at is missing)',
+        el('br'),
+        'implied = max(1, round(projected x growth x maturity x ' + floatShare + '))'
       ),
-      el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. The early radar is every pre-token protocol below the watchlist floor, by TVL, and the live-token protocols are set aside with their market caps shown.' })
+      el('p', { class: 'sub', text: 'The one-sigma band is projected x exp(-' + fmtFixed(f.sd, 2) + ') to projected x exp(+' + fmtFixed(f.sd, 2) + '). The ' + floatShare + ' float share scales a projection to the share of a launched token that trades. An implied value is a projection of a launch, not a promise that one comes.' })
     );
   }
 
@@ -303,6 +392,7 @@
     writeHash();
     dialog.textContent = '';
     var steps = farmSteps(row);
+    var recomputed = impliedOf(row, DATA.model, DATA.fit);
     dialog.appendChild(el('div', { class: 'detail-head' },
       el('div', null,
         el('span', { class: 'brand-name', text: 'Rank ' + row.rank + ' of ' + DATA.board_size }),
@@ -317,11 +407,14 @@
         el('div', null, el('span', { text: 'TVL' }), el('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
         el('div', null, el('span', { text: 'Seven-day growth' }), el('b', { class: 'num', text: fmtPct(row.change_7d) })),
         el('div', null, el('span', { text: 'Age with no token' }), el('b', { class: 'num', text: fmtAge(row.age_days) })),
+        el('div', null, el('span', { text: 'Projected (fit)' }), el('b', { class: 'num', text: fmtUsd(row.projected) })),
+        el('div', null, el('span', { text: 'One-sigma band' }), el('b', { class: 'num', text: bandText(row) })),
         el('div', null, el('span', { text: 'Growth multiplier' }), el('b', { class: 'num', text: String(row.growth_multiplier) })),
         el('div', null, el('span', { text: 'Maturity multiplier' }), el('b', { class: 'num', text: String(row.maturity_multiplier) })),
+        el('div', null, el('span', { text: 'Float share' }), el('b', { class: 'num', text: String(floatShareOf(row)) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),
-      el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
+      el('p', { class: 'sub', text: 'Fitted model: ' + fitLine() + '. Growth is neutral when the seven-day change is unreported; maturity assumes ' + DATA.model.unknown_age_days + ' days when the listing date is missing; the projection is scaled by the ' + floatShareOf(row) + ' float share. The page recomputes this row as ' + fmtUsd(recomputed) + (recomputed === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' An implied value is a projection of a launch, not a promise that one comes.' })
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
@@ -345,8 +438,13 @@
     shell.appendChild(header());
     shell.appendChild(lede());
     shell.appendChild(controls());
-    shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
-    if (state.tab === 'pre-token') shell.appendChild(modelPanel());
+    if (state.tab === 'pre-token') {
+      shell.appendChild(boardTable());
+      shell.appendChild(livePanel());
+      shell.appendChild(modelPanel());
+    } else {
+      shell.appendChild(liveTable());
+    }
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) app.appendChild(dialog);

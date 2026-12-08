@@ -6,16 +6,17 @@
 // snapshot's live-token protocols are kept apart and shown as the market's own values, never mixed into
 // the ranked board.
 //
-// Implied value follows only from the snapshot's own figures:
+// Implied value follows only from the snapshot's own figures, through lib/value.ts:
 //
-//   base       = tvl_usd x BASE_MULTIPLE
-//   growth     = clamp(change_7d, -60, 120) per cent
-//   growthMult = 1 + (growth / 100) x GROWTH_WEIGHT
-//   maturity   = 0.6 + min(age_days, 1095) / 1095 x 0.4   (age_days unknown: 365)
-//   implied    = max(1, round(base x growthMult x maturity))
+//   fit        = OLS of log(mcap) on log(tvl) over the tokenised protocols with at least $1M of each
+//   projected  = exp(a + b x log(tvl_usd))
+//   growth     = 1 + 0.5 x clamp(change_7d, -60, 120) / 100   (exactly 1 when change_7d is null)
+//   maturity   = 0.70 + 0.30 x min(age_days, 1095) / 1095   (age_days unknown: 365)
+//   implied    = max(1, round(projected x growth x maturity x 0.25))
 //
-// The constants are the house model's, stated in the dashboard and changeable in the model sandbox. No
-// protocol name is ever special-cased: the same function scores every row.
+// The fit is the snapshot's own; no protocol name is ever special-cased: the same function scores every row.
+
+import { FLOAT_SHARE, fitValue, valueOf, type ValueFit } from './value.ts';
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
@@ -57,14 +58,27 @@ export const MODEL: ModelConstants = {
   growth_weight: 0.5,
   growth_floor: -60,
   growth_cap: 120,
-  maturity_floor: 0.6,
-  maturity_range: 0.4,
+  maturity_floor: 0.7,
+  maturity_range: 0.3,
   maturity_days: 1095,
   unknown_age_days: 365,
 };
 
+/** The fitted model the dashboard states: the snapshot's own fit and the tilt constants. */
+export interface FittedModel {
+  fit: { n: number; a: number; b: number; r2: number; sd: number };
+  growth_weight: number;
+  growth_floor: number;
+  growth_cap: number;
+  maturity_floor: number;
+  maturity_range: number;
+  maturity_days: number;
+  unknown_age_days: number;
+  float_share: number;
+}
+
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-1';
+export const MODEL_VERSION = 'fitted-loglog-1';
 
 /** How many pre-token protocols below the watchlist floor the early radar carries, by TVL. */
 export const EARLY_ROWS = 160;
@@ -95,6 +109,10 @@ export interface BoardRow {
   token_status: 'pre-token';
   age_days: number | null;
   implied_value_usd: number;
+  projected: number;
+  band_low: number;
+  band_high: number;
+  float_share: number;
   model: {
     base_multiple: number;
     growth_pct: number;
@@ -118,6 +136,10 @@ export interface RadarRow {
   listed_at: string | null;
   age_days: number | null;
   implied_value_usd: number;
+  projected: number;
+  band_low: number;
+  band_high: number;
+  float_share: number;
   growth_multiplier: number;
   maturity_multiplier: number;
 }
@@ -138,8 +160,10 @@ export interface RadarData {
   as_of: string;
   source: string;
   floor_usd: number;
-  model: ModelConstants;
+  model: FittedModel;
   model_version: string;
+  fit: ValueFit;
+  protocols_total: number;
   watchlist_size: number;
   board_size: number;
   early_size: number;
@@ -212,7 +236,7 @@ export interface BoardSummary {
 }
 
 /** The protocols the board ranks, strongest first, with ranks 1..n. */
-export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): BoardRow[] {
+export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL, fit: ValueFit = fitValue(snapshot.protocols)): BoardRow[] {
   const index = bySlug(snapshot.protocols);
   const chosen = new Map<string, SnapshotProtocol>();
   // The watchlist is the floor: every slug, even one the snapshot no longer carries (it cannot, but the
@@ -230,10 +254,11 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
   for (const p of early) chosen.set(p.slug, p);
 
   const scored = [...chosen.values()].map((p) => {
-    const { implied, growthPct, growthMult, maturityMult, age } = impliedValue(p, snapshot.as_of, model);
-    return { p, implied, growthPct, growthMult, maturityMult, age };
+    const age = ageDays(snapshot.as_of, p.listed_at);
+    const value = valueOf(p, fit, snapshot.as_of);
+    return { p, age, value };
   });
-  scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
+  scored.sort((a, b) => b.value.implied - a.value.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => ({
     rank: i + 1,
     slug: s.p.slug,
@@ -248,16 +273,25 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
     symbol: s.p.symbol,
     token_status: 'pre-token',
     age_days: s.age,
-    implied_value_usd: s.implied,
+    implied_value_usd: s.value.implied,
+    projected: s.value.projected,
+    band_low: s.value.bandLow,
+    band_high: s.value.bandHigh,
+    float_share: s.value.floatShare,
     model: {
       base_multiple: model.base_multiple,
-      growth_pct: s.growthPct,
-      growth_multiplier: round4(s.growthMult),
-      maturity_multiplier: round4(s.maturityMult),
+      growth_pct: clampGrowth(s.p.change_7d, model),
+      growth_multiplier: round4(s.value.growthTilt),
+      maturity_multiplier: round4(s.value.maturityTilt),
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
   }));
+}
+
+/** The seven-day growth clamped to the model's floor and cap, with a missing reading as zero. */
+function clampGrowth(change7d: number | null, model: ModelConstants): number {
+  return Math.min(model.growth_cap, Math.max(model.growth_floor, finite(change7d, 0)));
 }
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
@@ -382,6 +416,10 @@ export function radarRow(row: BoardRow): RadarRow {
     listed_at: row.listed_at,
     age_days: row.age_days,
     implied_value_usd: row.implied_value_usd,
+    projected: row.projected,
+    band_low: row.band_low,
+    band_high: row.band_high,
+    float_share: row.float_share,
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
   };
@@ -389,15 +427,28 @@ export function radarRow(row: BoardRow): RadarRow {
 
 /** Everything the dashboard renders, from the snapshot. */
 export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): { board: BoardRow[]; radar: RadarData } {
-  const board = buildBoard(snapshot, model);
+  const fit = fitValue(snapshot.protocols);
+  const board = buildBoard(snapshot, model, fit);
   const live = liveRows(snapshot);
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
   const radar: RadarData = {
     as_of: snapshot.as_of,
     source: snapshot.source,
     floor_usd: snapshot.floor_usd,
-    model,
+    model: {
+      fit: { n: fit.n, a: fit.a, b: fit.b, r2: fit.r2, sd: fit.sd },
+      growth_weight: model.growth_weight,
+      growth_floor: model.growth_floor,
+      growth_cap: model.growth_cap,
+      maturity_floor: model.maturity_floor,
+      maturity_range: model.maturity_range,
+      maturity_days: model.maturity_days,
+      unknown_age_days: model.unknown_age_days,
+      float_share: FLOAT_SHARE,
+    },
     model_version: MODEL_VERSION,
+    fit,
+    protocols_total: snapshot.protocols.length,
     watchlist_size: snapshot.watchlist.length,
     board_size: board.length,
     early_size: early,
