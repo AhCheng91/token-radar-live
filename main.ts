@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import { gateReport } from './lib/selfcheck.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url));
@@ -96,12 +97,14 @@ for (const name of screenshots) {
 }
 
 // Dossier last: the scorer rebuilds it from this same output directory and compares the bytes.
+const dossierFile = join(outputDir, 'dossier.json');
 writeFileSync(
-  join(outputDir, 'dossier.json'),
+  dossierFile,
   buildDossier(outputDir, { text_max_bytes: DOSSIER_TEXT_CAP, screenshots: SCREENSHOT_CAP, dashboard: DASHBOARD_CAP }),
 );
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} ranked (${radar.accounting.early} early), ${radar.accounting.trading} priced comps, ${radar.accounting.token_no_cap} token records without a cap and ${radar.accounting.set_aside} set aside\n` +
-    `token radar: wrote ${join(outputDir, 'board.json')}, ${join(outputDir, 'data.js')}, ${join(outputDir, 'dashboard')} (3 files), ${join(outputDir, 'screenshots')} (${screenshots.length} images) and ${join(outputDir, 'dossier.json')}\n`,
+    `token radar: wrote ${join(outputDir, 'board.json')}, ${join(outputDir, 'data.js')}, ${join(outputDir, 'dashboard')} (3 files), ${join(outputDir, 'screenshots')} (${screenshots.length} images) and ${dossierFile}\n`,
 );
+process.stdout.write(`${gateReport(board, snapshot, statSync(dossierFile).size)}\n`);
