@@ -314,22 +314,6 @@
       '<span><b>DefiLlama\'s record is not proof</b>: a protocol here records no token, which is not the same as having none.</span></footer>';
   }
 
-  /** The marginal rows nearest the line: what it would take to turn them into farms. */
-  function renderHurdle() {
-    var marg = DATA.rows.filter(function (r) { return r.farm.verdict === 'Marginal'; })
-      .map(function (r) { return { r: r, gap: -r.farm.net_carry_usd }; })
-      .sort(function (a, b) { return a.gap - b.gap; })
-      .slice(0, 5);
-    if (!marg.length) return '';
-    return '<div class="hurdle"><div class="hhead"><h2>Closest marginals — the next farms if the terms improve</h2>' +
-      '<span class="total">each clears its fees but not the ' + DATA.plan.horizon_weeks + '-week T-bill carry</span></div>' +
-      '<table class="board"><thead><tr><th>#</th><th>Protocol</th><th class="num">Implied value</th><th class="num">Modelled drop</th><th class="num">Net of fees</th><th class="num">Fails the carry by</th></tr></thead><tbody>' +
-      marg.map(function (m) {
-        return '<tr data-row="' + escapeHtml(m.r.slug) + '"><td class="rk">' + m.r.rank + '</td><td><span class="pname">' + escapeHtml(m.r.name) + '</span> <span class="cat">' + escapeHtml(m.r.chain) + '</span></td>' +
-          '<td class="num">' + fmtUsd(m.r.implied_value_usd) + '</td><td class="num">' + fmtMoney(m.r.farm.drop_usd) + '</td><td class="num">' + fmtMoney(m.r.farm.net_fees_usd) + '</td><td class="num down">' + fmtMoney(m.gap) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-  }
-
   // ============================================================
   // detail — arithmetic, peers, size curve, farm verdict and plan
   // ============================================================
@@ -600,7 +584,7 @@
       if (view.selected) {
         body = renderDetail(lookupRow(view.selected));
       } else {
-        body = renderFilters(shown.length, DATA.board_size) + renderBoardTable() + renderHurdle() + renderBoardFooter();
+        body = renderFilters(shown.length, DATA.board_size) + renderBoardTable() + renderBoardFooter();
       }
     } else if (view.tab === 'ledger') {
       body = renderLedger();
