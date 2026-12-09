@@ -341,7 +341,7 @@ function actionFor(p: SnapshotProtocol): string {
   return 'Deposit into the protocol\'s main pool and keep the receipt in the same wallet, so the position counts for whatever snapshot the protocol takes.';
 }
 
-/** One row's farm plan: seven steps, each with what it costs and how long it takes. */
+/** One row's farm plan: eight steps, each with what it costs and how long it takes. */
 function farmPlan(p: SnapshotProtocol, economics: FarmEconomics, age: number | null): FarmStep[] {
   const chain = primaryChain(p);
   const fuel = (gasPerTransaction(chain) * 2).toFixed(2);
@@ -381,14 +381,21 @@ function farmPlan(p: SnapshotProtocol, economics: FarmEconomics, age: number | n
       when: `Weeks 1-${PLAN.horizon_weeks}`,
       text: `Check in once a week for ${PLAN.horizon_weeks} weeks and repeat the qualifying action; ${PLAN.transactions} transactions in all, about 10 minutes a week including the claim and the check-in.`,
       cost: `~$${(gasPerTransaction(chain) * 3).toFixed(2)} gas/week`,
-      hands: '10 min/week',
+      hands: '10 min/wk',
       tx: 3,
+    },
+    {
+      when: 'Each tx',
+      text: `Keep the proof: save every transaction hash with its block and amount, and a dated screenshot of the protocol's own points or claim page, in one folder per protocol; ${PLAN.transactions} receipts are what answers a snapshot dispute after the fact.`,
+      cost: '$0',
+      hands: '2 min/tx',
+      tx: 0,
     },
     {
       when: 'Ongoing',
       text: `Watch the position against the snapshot's own figures: ${growth} and ${years} without a token. If TVL halves from $${(p.tvl_usd / 1e6).toFixed(0)}M, the implied value halves with it and the farm stops paying.`,
       cost: '$0 to check',
-      hands: '5 min/week',
+      hands: '5 min/wk',
       tx: 0,
     },
     {

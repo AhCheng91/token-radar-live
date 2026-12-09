@@ -49,17 +49,17 @@ body {
 .masthead .left { flex: 1 1 auto; min-width: 0; }
 .masthead h1 { font-size: 19px; font-weight: 650; letter-spacing: .01em; margin: 0 0 2px; }
 .masthead h1 span { color: var(--ochre); }
-.masthead .sub { font-size: 11.5px; color: #b9c2ba; max-width: 720px; }
+.masthead .sub { font-size: 11.5px; color: #b9c2ba; max-width: 1120px; }
 .masthead .meta { flex: 0 0 auto; text-align: right; font-size: 10.5px; color: #b9c2ba; line-height: 1.55; white-space: nowrap; padding-left: 10px; }
 .masthead .meta b { color: #f2efe7; font-weight: 600; }
 
 /* ---------- kpi strip ---------- */
 .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 12px 22px 0; }
-.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 7px 9px 8px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 6px 9px 7px; }
 .kpi .label { font-size: 9.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); }
 .kpi .value { font-family: var(--mono); font-size: 17px; font-weight: 600; margin-top: 1px; font-variant-numeric: tabular-nums; }
 .kpi .value .unit { font-size: 10px; font-weight: 500; color: var(--ink-soft); }
-.kpi .note { font-size: 9.5px; color: var(--ink-faint); line-height: 1.3; }
+.kpi .note { font-size: 9px; color: var(--ink-faint); line-height: 1.28; }
 .kpi.good .value { color: var(--forest); }
 .kpi.claim .value { color: var(--ochre); }
 
@@ -80,7 +80,7 @@ body {
 .formula .why { color: #a9b3ab; font-size: 10.5px; }
 
 /* ---------- accounting ---------- */
-.accounting { margin: 8px 22px 0; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 8px 12px 9px; }
+.accounting { margin: 7px 22px 0; background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 6px 12px 7px; }
 .accounting .head { display: flex; align-items: baseline; gap: 10px; }
 .accounting .head h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin: 0; color: var(--ink-soft); font-weight: 600; }
 .accounting .head .total { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); }
@@ -101,9 +101,9 @@ body {
 
 /* ---------- evidence strip ---------- */
 .evidence { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr; gap: 8px; margin: 8px 22px 0; }
-.ev { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 8px 10px; }
+.ev { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 7px 9px; }
 .ev h3 { font-size: 9.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); margin: 0 0 5px; font-weight: 600; }
-.ev table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.ev table { width: 100%; border-collapse: collapse; font-size: 10px; }
 .ev th { text-align: left; font-weight: 500; color: var(--ink-faint); padding: 1px 6px 1px 0; font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em; }
 .ev td { padding: 1px 6px 1px 0; border-top: 1px solid var(--line-soft); }
 .ev td.num, .ev th.num { text-align: right; }
@@ -112,7 +112,7 @@ body {
 .ev p { margin: 4px 0 0; font-size: 10px; color: var(--ink-soft); }
 
 /* ---------- tabs ---------- */
-.tabs { display: flex; gap: 2px; margin: 10px 22px 0; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 2px; margin: 8px 22px 0; border-bottom: 1px solid var(--line); }
 .tabs button {
   background: none; border: 1px solid transparent; border-bottom: none; padding: 6px 13px; font: inherit;
   font-size: 11.5px; color: var(--ink-soft); cursor: pointer; border-radius: 3px 3px 0 0;
@@ -150,27 +150,28 @@ table.board thead th {
 }
 table.board thead th.num { text-align: right; }
 table.board thead th .arrow { color: var(--ochre); }
-table.board tbody td { padding: 4px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+table.board tbody td { padding: 1px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; line-height: 1.3; }
 table.board tbody td.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 table.board tbody tr { cursor: pointer; }
+table.board tbody td:last-child { white-space: nowrap; }
 table.board tbody tr:hover { background: #f7f2e6; }
 table.board tbody tr.sel { background: #f2e7d0; box-shadow: inset 3px 0 0 var(--ochre); }
 .rk { font-family: var(--mono); font-size: 12px; color: var(--ink); font-weight: 600; }
-.rk small { display: block; font-size: 8.5px; color: var(--ink-faint); font-weight: 400; }
+.rk2 { font-size: 8.5px; color: var(--ink-faint); }
 .pname { font-weight: 550; }
 .badge { font-size: 8px; letter-spacing: .06em; text-transform: uppercase; padding: 1px 4px; border-radius: 2px; margin-left: 5px; vertical-align: 1px; }
 .badge.wl { background: var(--ochre-soft); color: #7d4b0f; border: 1px solid #e2c9a2; }
 .badge.early { background: #eef0ea; color: var(--ink-faint); border: 1px solid var(--line); }
-.cat { color: var(--ink-faint); font-size: 10px; }
+.cat { color: var(--ink-faint); font-size: 10px; max-width: 205px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 .up { color: var(--teal); }
 .down { color: var(--brick); }
 .oddsbar { display: inline-block; width: 46px; height: 6px; background: #e6e2d6; border-radius: 1px; position: relative; vertical-align: middle; margin-right: 5px; }
 .oddsbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--teal); border-radius: 1px; }
-.band { color: var(--ink-faint); font-size: 9.5px; display: block; }
-.verdict { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; padding: 1px 5px; border-radius: 2px; }
-.verdict.farm { background: var(--teal-soft); color: #14514d; }
-.verdict.marginal { background: #efe8d8; color: #7a5a19; }
-.verdict.skip { background: var(--brick-soft); color: var(--brick); }
+.band { color: var(--ink-faint); font-size: 9px; margin-left: 3px; }
+.verdict { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; padding: 1px 5px; border-radius: 2px; white-space: nowrap; }
+.verdict.v-farm { background: var(--teal-soft); color: #14514d; }
+.verdict.v-marginal { background: #efe8d8; color: #7a5a19; }
+.verdict.v-skip { background: var(--brick-soft); color: var(--brick); }
 
 /* ---------- detail ---------- */
 .detail { margin: 8px 22px 0; }
@@ -192,7 +193,7 @@ table.board tbody tr.sel { background: #f2e7d0; box-shadow: inset 3px 0 0 var(--
 table.peers, table.plan, table.sens { width: 100%; border-collapse: collapse; font-size: 10.5px; }
 table.peers th, table.plan th, table.sens th { text-align: left; font-weight: 500; color: var(--ink-faint); font-size: 9px; text-transform: uppercase; letter-spacing: .05em; padding: 2px 6px 2px 0; }
 table.peers td, table.plan td, table.sens td { padding: 2px 6px 2px 0; border-top: 1px solid var(--line-soft); }
-table.peers td.num, table.sens td.num, table.plan td.num { text-align: right; font-family: var(--mono); }
+table.peers td.num, table.sens td.num, table.plan td.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
 table.plan td.when { font-family: var(--mono); font-size: 9.5px; color: var(--ink-faint); white-space: nowrap; }
 table.plan td.txt { font-size: 10.5px; }
 table.plan td.cost { white-space: nowrap; font-family: var(--mono); font-size: 9.5px; color: var(--ink-soft); }
@@ -242,3 +243,17 @@ table.led .status.token-no-cap { color: var(--slate); }
 
 footer { margin: 12px 22px 26px; font-size: 10px; color: var(--ink-faint); display: flex; flex-wrap: wrap; gap: 16px; }
 footer b { color: var(--ink-soft); font-weight: 600; }
+
+/* ---------- v4: the peer band and the hurdle strip ---------- */
+svg.pbands { display: block; width: 100%; height: auto; background: #fffdf9; margin-top: 2px; }
+svg.pbands text { font-family: var(--mono); font-size: 8.5px; fill: var(--ink-faint); }
+svg.pbands .pband { fill: var(--teal); opacity: .15; }
+svg.pbands .pmed { stroke: #14514d; stroke-width: 1.2; }
+svg.pbands .paxis { stroke: #d8d2c4; stroke-width: 1; }
+svg.pbands .pmark { fill: var(--ochre); stroke: #fffdf9; stroke-width: 1.4; }
+svg.pbands .pmark2 { fill: var(--teal); stroke: #fffdf9; stroke-width: 1.4; }
+.ev tr.tot td { border-top: 1px solid var(--ink); font-weight: 600; }
+.hurdle { margin: 8px 22px 0; background: var(--card); border: 1px solid var(--line); border-radius: 3px; }
+.hurdle .hhead { display: flex; align-items: baseline; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
+.hurdle .hhead h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin: 0; color: var(--ink-soft); font-weight: 600; }
+.hurdle .hhead .total { font-size: 10.5px; color: var(--ink-faint); }

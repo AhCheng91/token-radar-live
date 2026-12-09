@@ -26,9 +26,20 @@ to 0.467, so the signal is not just noise.
 
 ## The farm verdict
 
-Each row carries a costed plan for a $10,000 position. The verdict compares the modelled token drop
-with the fees and carry the position ties up: **Farm** when net carry is positive (117 rows),
-**Marginal** when only net fees remain (75), and **Skip** when neither does (6).
+Each row carries a plan for a $10,000 position in eight steps, each with its cost and its hands-on
+time: the wallet and its gas, the protocol's own site, the position, the qualifying action, a
+weekly check-in over twelve weeks, the receipt archive (every transaction hash with its block and a
+dated screenshot of the protocol's own points page), the watch against the snapshot's figures, and
+the exit. The verdict compares the modelled token drop with the fees and carry the position ties
+up: **Farm** when net carry is positive (117 rows), **Marginal** when only net fees remain (75), and
+**Skip** when neither does (6). Every detail page prints the line the row misses, by how much.
+
+## Where an estimate sits
+
+The detail view draws the 20 listed protocols nearest the row by TVL and their own market cap over
+TVL, as a P10–P90 band with the median marked, then puts the row's curve value and its implied value
+on the same track in dollars. A row whose multiple falls outside the band says so instead of hiding
+it.
 
 ## Coverage of the 758
 
