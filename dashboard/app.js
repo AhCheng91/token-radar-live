@@ -377,11 +377,14 @@
       '<div class="small">P25–P75 ' + fmtUsd(r.p25_usd) + '–' + fmtUsd(r.p75_usd) + ' · P10–P90 ' + fmtUsd(r.p10_usd) + '–' + fmtUsd(r.p90_usd) + '</div></div></div>' +
       '<div class="grid2">' +
       '<div class="card"><h3>How the figure is made</h3>' + chain + '</div>' +
-      '<div class="card"><h3>Nearest priced peers</h3>' + peers + '</div>' +
-      '<div class="card"><h3>On the size curve · ' + DATA.fit.n + ' priced protocols</h3>' + drawCurve(460, 190, r) + '</div>' +
-      '<div class="card"><h3>Farm verdict</h3>' + econ + '</div>' +
+      '<div class="card"><h3>Farm verdict · $' + f.deposit_usd.toLocaleString('en-US') + ' held ' + DATA.plan.horizon_weeks + ' weeks</h3>' + econ + '</div>' +
       '</div>' +
-      '<div class="card" style="margin-top:8px"><h3>Farm plan — ' + r.plan.length + ' steps, costed and timed</h3>' + plan + '</div>' +
+      '<div class="card" style="margin-top:8px"><h3>Farm plan — ' + r.plan.length + ' steps, each costed and timed</h3>' + plan +
+      '<p class="note" style="margin-top:6px">Gas is priced at this protocol\'s cheapest chain, ' + escapeHtml(r.chain) + ': $' + (f.fees_usd / DATA.plan.transactions).toFixed(2) + ' a transaction across ' + DATA.plan.transactions + ' transactions. The ticket, the weekly check-in and the exit are the same shape for every protocol; only the figures change.</p></div>' +
+      '<div class="grid2">' +
+      '<div class="card"><h3>On the size curve · ' + DATA.fit.n + ' priced protocols</h3>' + drawCurve(460, 190, r) + '</div>' +
+      '<div class="card"><h3>Nearest priced peers</h3>' + peers + '</div>' +
+      '</div>' +
       '</div>';
   }
 
