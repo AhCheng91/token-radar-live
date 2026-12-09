@@ -95,7 +95,7 @@
     return '<section class="kpis">' +
       kpiCard('Out-of-sample miss', '×' + hold.medianMiss.toFixed(2), 'claim', hold.tested + ' held-out rows, 2 folds × 8 shuffles · the starter\'s flat multiple is ×' + hold.starterMiss.toFixed(2)) +
       kpiCard('Token odds', bestOdds.auc.toFixed(3), '', 'AUC, 2-fold hold-out over ' + odds.n + ' protocols · Brier ' + bestOdds.brier.toFixed(3) + ' · base rate ' + odds.base_rate.toFixed(3)) +
-      kpiCard('Printed bands held', Math.round(hold.coverage50 * 100) + '% / ' + Math.round(hold.coverage80 * 100), '', 'the 50% and 80% bands on held-out protocols (49 / 76 expected)') +
+      kpiCard('Printed bands held', Math.round(hold.coverage50 * 100) + '% / ' + Math.round(hold.coverage80 * 100), '', 'share of the printed 50% and 80% bands that held on held-out protocols') +
       kpiCard('Watchlist covered', DATA.accounting.watchlist + '/' + DATA.watchlist_size, 'good', DATA.accounting.ranked + ' pre-token protocols ranked: the watchlist plus ' + DATA.accounting.early + ' below its floor') +
       kpiCard('Protocols accounted', DATA.protocols_total + '/' + DATA.protocols_total, '', DATA.accounting.ranked + ' ranked · ' + DATA.accounting.token_recorded + ' token records · ' + DATA.accounting.set_aside + ' set aside') +
       kpiCard('Farm verdicts', String(tiers.farm), 'good', tiers.marginal + ' marginal · ' + tiers.skip + ' skip, on $' + (DATA.plan.deposit_usd / 1000) + 'k held ' + DATA.plan.horizon_weeks + ' weeks') +
@@ -274,7 +274,7 @@
     var html = '<div class="tablewrap"><div class="count">Showing <b>' + rows.length + '</b> of <b>' + DATA.board_size + '</b> ranked protocols' +
       (view.verdict !== 'all' ? ' · verdict ' + view.verdict : '') +
       (view.category !== 'all' ? ' · category ' + escapeHtml(view.category) : '') +
-      ' · sorted by ' + view.sort + '; the Farm chip re-sorts by net per hour. Click a row for the arithmetic, its peers and its ' + DATA.rows[0].plan.length + '-step plan.</div>' +
+      ' · sorted by ' + view.sort + (view.verdict === 'all' ? '; the Farm chip re-sorts by net per hour' : '') + '. Click a row for the arithmetic, its peers and its ' + DATA.rows[0].plan.length + '-step plan.</div>' +
       '<table class="board"><thead><tr>' +
       '<th data-sort="rank">#</th>' +
       '<th data-sort="name">Protocol</th>' +
