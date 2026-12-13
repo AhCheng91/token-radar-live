@@ -46,7 +46,7 @@ body > * { min-width: 0; }
 .brand-line { max-width: 810px; overflow: hidden; font-size: 10px; line-height: 14px; white-space: nowrap; text-overflow: ellipsis; }
 .mast-meta { flex: 0 0 auto; text-align: right; font-size: 11px; line-height: 14px; }
 
-#kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 82px; }
+#kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 74px; }
 .kpi { min-width: 0; padding: 3px 9px 0 12px; border-left: 1px solid var(--hair); }
 .kpi:first-child { border-left: 0; padding-left: 0; }
 .kpi-value { color: var(--ink); font-family: var(--mono); font-size: 19px; line-height: 24px; white-space: nowrap; }
@@ -62,7 +62,7 @@ body > * { min-width: 0; }
 .panel-head { display: flex; min-height: 24px; padding: 0 0 6px; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--hair); }
 .panel-title { margin: 0; font-size: 11px; font-weight: 750; letter-spacing: .09em; line-height: 16px; text-transform: uppercase; }
 .panel-meta { color: var(--sub); font-size: 9.5px; text-align: right; }
-#accounting { display: grid; height: 84px; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: center; }
+#accounting { display: grid; height: 76px; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: center; }
 .accounting-left { min-width: 0; }
 .stack-bar { display: flex; height: 12px; overflow: hidden; border: 1px solid var(--hair); }
 .stack-segment { min-width: 1px; height: 100%; }
@@ -75,7 +75,7 @@ body > * { min-width: 0; }
 .accounting-note { min-height: 55px; padding: 6px 8px; border: 1px solid var(--hair); color: var(--sub); font-size: 10.5px; line-height: 14px; }
 .accounting-note strong { color: var(--ink); font-size: 9px; letter-spacing: .08em; }
 
-#models { display: grid; height: 292px; grid-template-columns: minmax(0, 48fr) minmax(0, 52fr); gap: 14px; }
+#models { display: grid; height: 286px; grid-template-columns: minmax(0, 48fr) minmax(0, 52fr); gap: 14px; }
 .model-panel { min-width: 0; }
 .model-caption { margin: 4px 0 5px; color: var(--sub); font-size: 10px; line-height: 13px; }
 .model-caption strong { color: var(--ink); font-family: var(--mono); font-weight: 500; }
