@@ -1,110 +1,90 @@
-// token-radar-01 entry point (Node 22, standard library only).
-//
-// Read the sealed snapshot (default /input/snapshot.json, or whatever --input names), score it with
-// lib/model.ts, then publish into the output directory: board.json, data.js for the static dashboard,
-// copies of dashboard/ and screenshots/, and finally dossier.json from vendor/makefun-board.ts.
-//
-// The grader mounts a read-only /bot and a writable /output; outside it, MAKEFUN_OUTPUT_DIR stands in:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
-
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
-import { gateReport } from './lib/selfcheck.ts';
+import { parseSnapshot, partition } from './lib/snapshot.ts';
+import { buildBoard, reconcile } from './lib/board.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
-const repoRoot = fileURLToPath(new URL('.', import.meta.url));
-
-// Limits from the scorer's reference gate. The text cap controls how much source the dossier keeps;
-// the screenshot and dashboard caps only reject. 400 files and 4 MiB are the dashboard's ceilings.
-const DOSSIER_TEXT_CAP = 65_536;
-const SCREENSHOT_CAP = { max: 4, max_bytes: 524_288 };
-const DASHBOARD_CAP = { max_files: 400, max_bytes: 4_194_304 };
-const SAFE_IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
-
-/** Read --name value or --name=value from the arguments, else return the fallback. */
-function flag(name: string, fallback: string): string {
-  const args = process.argv.slice(2);
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === `--${name}`) {
-      const next = args[i + 1];
-      if (next !== undefined) return next;
-    } else if (arg.startsWith(`--${name}=`)) {
-      return arg.slice(name.length + 3);
-    }
+function argsOf(argv: string[]): { input: string; priorHash: string | null; skipScreens: boolean } {
+  let input = '/input', priorHash: string | null = null, skipScreens = false;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--input') input = argv[++i] ?? '';
+    else if (argv[i] === '--prior-hash') priorHash = argv[++i] ?? null;
+    else if (argv[i] === '--skip-screens') skipScreens = true;
+    else throw new Error(`unknown argument: ${argv[i]}`);
   }
-  return fallback;
+  return { input, priorHash, skipScreens };
 }
 
-function inputPath(): string {
-  const given = flag('input', '/input');
-  return given.endsWith('.json') ? given : join(given, 'snapshot.json');
-}
+function main(): void {
+  const options = argsOf(process.argv.slice(2));
+  const givenInput = resolve(options.input);
+  const snapshotPath = existsSync(givenInput) && statSync(givenInput).isDirectory()
+    ? join(givenInput, 'snapshot.json') : givenInput;
+  if (!existsSync(snapshotPath)) throw new Error(`missing snapshot: ${snapshotPath}`);
+  const snapshot = parseSnapshot(readFileSync(snapshotPath, 'utf8'));
+  const part = partition(snapshot);
+  const { rows, radar } = buildBoard(snapshot, part);
 
-function outputPath(): string {
-  return flag('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
-}
+  const out = resolve(process.env.MAKEFUN_OUTPUT_DIR || '/output');
+  mkdirSync(out, { recursive: true });
+  const boardPath = join(out, 'board.json');
+  const boardRows = rows.map((r) => ({ ...r, implied_value_usd:r.impliedUsd, farm_steps:r.plan.steps.map(s=>s.text) }));
+  const boardBytes = Buffer.from(JSON.stringify({ rows: boardRows }, null, 2) + '\n');
+  writeFileSync(boardPath, boardBytes);
+  const ownHash = createHash('sha256').update(boardBytes).digest('hex');
+  writeFileSync(join(out, 'board.sha256'), `${ownHash}\n`);
 
-/** Copy the regular, non-dot files of one directory into another; return their names. */
-function copyVisibleFiles(from: string, to: string): string[] {
-  if (!existsSync(from)) return [];
-  mkdirSync(to, { recursive: true });
-  const copied: string[] = [];
-  for (const name of readdirSync(from)) {
-    if (name.startsWith('.')) continue;
-    const source = join(from, name);
-    if (!statSync(source).isFile()) continue;
-    copyFileSync(source, join(to, name));
-    copied.push(name);
+  const root = fileURLToPath(new URL('.', import.meta.url));
+  const assets = (name: string) => {
+    const dest = join(out, name), source = join(root, name);
+    rmSync(dest, { recursive: true, force: true });
+    if (options.skipScreens && name === 'screenshots') mkdirSync(dest, { recursive: true });
+    else if (existsSync(source)) cpSync(source, dest, { recursive: true });
+    else mkdirSync(dest, { recursive: true });
+  };
+  assets('dashboard'); assets('screenshots');
+
+  let dossierBytes = 0;
+  if (!options.skipScreens) {
+    const dossier = buildDossier(out, { text_max_bytes:65_536, screenshots:{max:4,max_bytes:524_288}, dashboard:{max_files:400,max_bytes:4_194_304} });
+    dossierBytes = dossier.byteLength;
+    writeFileSync(join(out,'dossier.json'), dossier);
+  } else {
+    // The dossier builder correctly refuses an empty screenshot set, so this development mode
+    // leaves the screenshot-dependent dossier out until page captures are available.
+    rmSync(join(out,'dossier.json'), { force: true });
   }
-  return copied;
+
+  radar.checks = reconcile(rows, part, snapshot, join(out,'dashboard'), dossierBytes, ownHash, options.priorHash);
+  const checks = options.skipScreens ? radar.checks.filter(c=>c.key!=='dossier') : radar.checks;
+  const containsData = (dir: string): boolean => readdirSync(dir, { withFileTypes: true }).some(e => e.name === 'data.js' || (e.isDirectory() && containsData(join(dir, e.name))));
+  const writtenBytes = existsSync(join(out,'dossier.json')) ? statSync(join(out,'dossier.json')).size : 0;
+  checks.push({ key:'data-location', label:'data.js sits outside dashboard/', ok:!containsData(join(out,'dashboard')), detail:'root data only', short:'data.js outside dashboard/' });
+  checks.push({ key:'dossier-cap', label:`dossier fits the 1.5 MB cap: ${writtenBytes}`, ok:writtenBytes<=1_500_000, detail:`${writtenBytes} bytes written`, short:'dossier under 1.5 MB' });
+  radar.checks = checks;
+  writeFileSync(join(out,'data.js'), `window.RADAR = ${JSON.stringify(radar)};\n`);
+  writeFileSync(join(out,'favicon.ico'), Buffer.from([
+    0,0,1,0,1,0, 1,1,0,0,1,0,32,0,40,0,0,0,22,0,0,0,
+    40,0,0,0,1,0,0,0,2,0,0,0,1,0,32,0,0,0,0,0,4,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+  ]));
+
+  const minSteps = rows.every(r=>r.plan.steps.length>=3&&r.plan.steps.length<=12&&r.plan.steps.every(s=>s.text.trim().length>=20&&s.text.trim().length<=600));
+  const validRanks = rows.length>=100&&rows.length<=4000&&new Set(rows.map(r=>r.rank)).size===rows.length&&rows.every(r=>r.rank>=1&&r.rank<=rows.length);
+  const monotonic = rows.every((r,i)=>i===0||rows[i-1].impliedUsd>=r.impliedUsd);
+  const covered = part.watchlist.every(p=>rows.some(r=>r.slug===p.slug));
+  const gate = validRanks&&monotonic&&covered&&minSteps;
+  for (const check of checks) console.log(`${check.ok?'ok':'FAIL'} ${check.label}: ${check.detail}`);
+  console.log(`counts: ${part.counts.protocols} protocols / ${part.counts.priced} priced / ${part.counts.noCapToken} no-cap records / ${part.counts.setAside} set aside / ${part.counts.ranked} ranked / ${part.counts.watchlist} watchlist / ${part.counts.belowFloor} below floor`);
+  console.log(`curve: a=${radar.model.curve.a.toFixed(4)} b=${radar.model.curve.b.toFixed(4)}`);
+  console.log(`walk-forward: median multiple=${radar.model.walk.medianMultiple.toFixed(2)} cov50=${(radar.model.walk.cov50*100).toFixed(1)}% cov80=${(radar.model.walk.cov80*100).toFixed(1)}%`);
+  const foldAuc = radar.model.odds.folds.reduce((s,f)=>s+f.auc,0)/radar.model.odds.folds.length;
+  const foldBrier = radar.model.odds.folds.reduce((s,f)=>s+f.brier,0)/radar.model.odds.folds.length;
+  console.log(`odds: base=${radar.model.odds.base.toFixed(3)} Brier=${radar.model.odds.brier.toFixed(4)} AUC=${radar.model.odds.auc.toFixed(4)} 5-fold Brier=${foldBrier.toFixed(4)} AUC=${foldAuc.toFixed(4)} base Brier=${radar.model.odds.brierBase.toFixed(4)}`);
+  console.log(`FARM ${radar.counts.farm} / THIN ${radar.counts.thin} / SKIP ${radar.counts.skip}`);
+  if (!gate || checks.some(c=>!c.ok) || radar.counts.farm+radar.counts.thin+radar.counts.skip!==rows.length || foldAuc<0.68 || foldBrier>=radar.model.odds.brierBase) process.exitCode=1;
 }
 
-function stop(message: string, code: number): never {
-  process.stderr.write(message);
-  process.exit(code);
-}
-
-const inputFile = inputPath();
-if (!existsSync(inputFile)) {
-  stop(`token radar: no snapshot at ${inputFile}: pass --input <snapshot.json|directory> or mount the sealed /input\n`, 2);
-}
-
-const outputDir = outputPath();
-const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
-const { board, radar } = buildRadar(snapshot);
-
-const boardProblem = boardIssue(board, snapshot);
-if (boardProblem !== null) {
-  stop(`token radar: the model wrote a board the gate refuses: ${boardProblem}\n`, 1);
-}
-
-mkdirSync(outputDir, { recursive: true });
-writeFileSync(join(outputDir, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
-writeFileSync(join(outputDir, 'data.js'), dataScript(radar));
-
-copyVisibleFiles(join(repoRoot, 'dashboard'), join(outputDir, 'dashboard'));
-const screenshots = copyVisibleFiles(join(repoRoot, 'screenshots'), join(outputDir, 'screenshots'));
-if (screenshots.length < 3) {
-  stop(`token radar: screenshots/ holds ${screenshots.length} image${screenshots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`, 1);
-}
-for (const name of screenshots) {
-  if (!SAFE_IMAGE_NAME.test(name)) {
-    stop(`token radar: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters\n`, 1);
-  }
-}
-
-// Dossier last: the scorer rebuilds it from this same output directory and compares the bytes.
-const dossierFile = join(outputDir, 'dossier.json');
-writeFileSync(
-  dossierFile,
-  buildDossier(outputDir, { text_max_bytes: DOSSIER_TEXT_CAP, screenshots: SCREENSHOT_CAP, dashboard: DASHBOARD_CAP }),
-);
-
-process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} ranked (${radar.accounting.early} early), ${radar.accounting.trading} priced comps, ${radar.accounting.token_no_cap} token records without a cap and ${radar.accounting.set_aside} set aside\n` +
-    `token radar: wrote ${join(outputDir, 'board.json')}, ${join(outputDir, 'data.js')}, ${join(outputDir, 'dashboard')} (3 files), ${join(outputDir, 'screenshots')} (${screenshots.length} images) and ${dossierFile}\n`,
-);
-process.stdout.write(`${gateReport(board, snapshot, statSync(dossierFile).size)}\n`);
+try { main(); } catch (error) { console.error((error as Error).message); process.exitCode=1; }

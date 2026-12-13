@@ -1,214 +1,228 @@
-// A tiny, dependency-free numeric toolbox. Every figure the radar publishes is computed here, so
-// keeping the routines together is what makes the model readable: one file, one set of primitives,
-// no hidden state. The generator is seeded so a rerun produces exactly the same bytes.
+// Small numerical helpers: quantiles, linear algebra, robust and logistic fits, scoring, and
+// the seeded folds used by the walk-forward passes. Everything here is deterministic.
 
-/** Centre of a sorted sample: the middle element, or the average of the two middles for an even count. */
-export function median(values: readonly number[]): number {
-  const ordered = values.slice().sort((a, b) => a - b);
-  if (ordered.length === 0) return 0;
-  const half = Math.floor(ordered.length / 2);
-  if (ordered.length % 2 === 1) return ordered[half]!;
-  return (ordered[half - 1]! + ordered[half]!) / 2;
+export function median(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-/** The p-quantile (p in 0..1), interpolating linearly between neighbouring order statistics. */
-export function quantile(values: readonly number[], p: number): number {
-  const ordered = values.slice().sort((a, b) => a - b);
-  if (ordered.length === 0) return 0;
-  if (ordered.length === 1) return ordered[0]!;
-  const position = Math.min(1, Math.max(0, p)) * (ordered.length - 1);
-  const below = Math.floor(position);
-  const above = Math.ceil(position);
-  if (below === above) return ordered[below]!;
-  return ordered[below]! + (ordered[above]! - ordered[below]!) * (position - below);
+// Linear interpolation between the two order statistics that bracket p.
+export function quantile(xs: number[], p: number): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const q = Math.min(1, Math.max(0, p));
+  const pos = q * (s.length - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return s[lo];
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
 }
 
-export function mean(values: readonly number[]): number {
-  if (values.length === 0) return 0;
-  let total = 0;
-  for (const value of values) total += value;
-  return total / values.length;
-}
-
-/** Population standard deviation (divides by n, not n - 1). */
-export function stdev(values: readonly number[]): number {
-  if (values.length < 2) return 0;
-  const centre = mean(values);
-  let squared = 0;
-  for (const value of values) squared += (value - centre) * (value - centre);
-  return Math.sqrt(squared / values.length);
-}
-
-/** Keep a value within the closed interval lo..hi. */
-export function clamp(value: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, value));
-}
-
-/**
- * Solve a small square system A x = b by Gaussian elimination with partial pivoting.
- * The largest-magnitude candidate in the current column becomes the pivot; every other row is
- * cleared against it. With at most a couple of dozen columns this dense form is plenty.
- */
-export function solve(A: readonly (readonly number[])[], b: readonly number[]): number[] {
-  const n = b.length;
-  const rows: number[][] = [];
-  for (let i = 0; i < n; i++) rows.push([...A[i]!, b[i]!]);
+// Gaussian elimination with partial pivoting. Throws when the system is singular.
+export function solve(matrix: number[][], rhs: number[]): number[] {
+  const n = matrix.length;
+  const a = matrix.map((row, i) => [...row, rhs[i]]);
   for (let col = 0; col < n; col++) {
-    let best = col;
+    let pivot = col;
     for (let row = col + 1; row < n; row++) {
-      if (Math.abs(rows[row]![col]!) > Math.abs(rows[best]![col]!)) best = row;
+      if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row;
     }
-    if (best !== col) {
-      const held = rows[best]!;
-      rows[best] = rows[col]!;
-      rows[col] = held;
+    if (Math.abs(a[pivot][col]) < 1e-14) {
+      throw new Error(`singular matrix at column ${col}`);
     }
-    const pivot = rows[col]![col]!;
-    if (Math.abs(pivot) < 1e-12) continue;
-    for (let row = 0; row < n; row++) {
-      if (row === col) continue;
-      const ratio = rows[row]![col]! / pivot;
-      if (ratio === 0) continue;
-      for (let k = col; k <= n; k++) rows[row]![k] = rows[row]![k]! - ratio * rows[col]![k]!;
+    if (pivot !== col) {
+      const tmp = a[pivot];
+      a[pivot] = a[col];
+      a[col] = tmp;
+    }
+    const pv = a[col][col];
+    for (let row = col + 1; row < n; row++) {
+      const factor = a[row][col] / pv;
+      if (factor === 0) continue;
+      for (let k = col; k <= n; k++) a[row][k] -= factor * a[col][k];
     }
   }
-  const solution: number[] = [];
+  const x = new Array(n).fill(0);
+  for (let row = n - 1; row >= 0; row--) {
+    let sum = a[row][n];
+    for (let k = row + 1; k < n; k++) sum -= a[row][k] * x[k];
+    x[row] = sum / a[row][row];
+  }
+  return x;
+}
+
+function dot(a: number[], b: number[]): number {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+}
+
+// Weighted least squares through the normal equations; X rows already carry the intercept.
+export function wls(X: number[][], y: number[], w: number[]): number[] {
+  const n = X.length;
+  if (n === 0) return [];
+  const k = X[0].length;
+  const ata: number[][] = Array.from({ length: k }, () => new Array(k).fill(0));
+  const aty = new Array(k).fill(0);
   for (let i = 0; i < n; i++) {
-    const pivot = rows[i]![i]!;
-    solution.push(Math.abs(pivot) < 1e-12 ? 0 : rows[i]![n]! / pivot);
-  }
-  return solution;
-}
-
-/** Weighted least squares: the beta that minimises sum_r w_r (y_r - x_r . beta)^2. */
-export function weightedLeastSquares(X: readonly (readonly number[])[], y: readonly number[], w: readonly number[]): number[] {
-  const k = X[0]?.length ?? 0;
-  const normal: number[][] = [];
-  const rhs: number[] = [];
-  for (let i = 0; i < k; i++) {
-    normal.push(new Array<number>(k).fill(0));
-    rhs.push(0);
-  }
-  for (let r = 0; r < X.length; r++) {
-    const row = X[r]!;
-    const target = y[r]!;
-    for (let i = 0; i < k; i++) {
-      const wi = w[r]! * row[i]!;
-      rhs[i] = rhs[i]! + wi * target;
-      for (let j = 0; j <= i; j++) normal[i]![j] = normal[i]![j]! + wi * row[j]!;
+    const wi = w[i];
+    for (let j = 0; j < k; j++) {
+      aty[j] += wi * X[i][j] * y[i];
+      for (let l = 0; l < k; l++) ata[j][l] += wi * X[i][j] * X[i][l];
     }
   }
-  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) normal[i]![j] = normal[j]![i]!;
-  return solve(normal, rhs);
+  return solve(ata, aty);
 }
 
-/**
- * Huber line by iteratively reweighted least squares. At each pass the residual scale is the median
- * absolute residual times 1.4826 (a robust stand-in for the standard deviation); residuals beyond
- * delta scales are down-weighted, so a few odd market caps cannot bend the whole curve.
- */
-export function huberFit(X: readonly (readonly number[])[], y: readonly number[], delta = 1.345, iterations = 25): number[] {
-  const weights = X.map(() => 1);
-  let beta = weightedLeastSquares(X, y, weights);
-  for (let step = 0; step < iterations; step++) {
-    const residuals: number[] = [];
-    for (let r = 0; r < X.length; r++) residuals.push(y[r]! - dot(beta, X[r]!));
-    const scale = Math.max(median(residuals.map((v) => Math.abs(v))) * 1.4826, 1e-6);
-    for (let r = 0; r < X.length; r++) {
-      const z = Math.abs(residuals[r]!) / scale;
-      weights[r] = z <= delta ? 1 : delta / z;
-    }
-    beta = weightedLeastSquares(X, y, weights);
+// Huber IRLS: start from an ordinary fit, then down-weight large residuals for 25 rounds.
+export function huberFit(
+  X: number[][],
+  y: number[],
+  delta = 1.345,
+  iters = 25,
+): { coef: number[]; residuals: number[] } {
+  const n = X.length;
+  if (n === 0) return { coef: [], residuals: [] };
+  let weights = new Array(n).fill(1);
+  let coef = wls(X, y, weights);
+
+  for (let it = 0; it < iters; it++) {
+    const residuals = y.map((yi, i) => yi - dot(X[i], coef));
+    const scale = Math.max(median(residuals.map((r) => Math.abs(r))), 1e-6);
+    weights = residuals.map((r) => {
+      const a = Math.abs(r);
+      return a / scale <= delta ? 1 : (delta * scale) / a;
+    });
+    coef = wls(X, y, weights);
   }
-  return beta;
+
+  const residuals = y.map((yi, i) => yi - dot(X[i], coef));
+  return { coef, residuals };
 }
 
-/** Inner product of two equal-length vectors. */
-export function dot(a: readonly number[], b: readonly number[]): number {
-  let total = 0;
-  for (let i = 0; i < a.length; i++) total += a[i]! * b[i]!;
-  return total;
+function sigmoid(z: number): number {
+  if (z >= 0) return 1 / (1 + Math.exp(-z));
+  const e = Math.exp(z);
+  return e / (1 + e);
 }
 
-/** The logistic (sigmoid) function, clamped so the exponential never overflows. */
-export function logistic(z: number): number {
-  const t = clamp(z, -30, 30);
-  return 1 / (1 + Math.exp(-t));
-}
+// Batch gradient descent with an L2 penalty; X rows carry the intercept at index 0.
+export function logisticFit(
+  X: number[][],
+  y: number[],
+  opts: { steps?: number; lr?: number; l2?: number } = {},
+): { coef: number[] } {
+  const steps = opts.steps ?? 30;
+  const lr = opts.lr ?? 0.3;
+  const l2 = opts.l2 ?? 0.01;
+  const n = X.length;
+  if (n === 0) return { coef: [] };
+  const k = X[0].length;
+  let coef = new Array(k).fill(0);
 
-/**
- * Ridge logistic regression by Newton steps, returning the coefficient vector. The ridge penalty
- * keeps the near-collinear category dummies from blowing up on a small cross-section.
- */
-export function logitFit(X: readonly (readonly number[])[], y: readonly number[], ridge = 1e-3, iterations = 25): number[] {
-  const k = X[0]?.length ?? 0;
-  let beta = new Array<number>(k).fill(0);
-  for (let step = 0; step < iterations; step++) {
-    const hessian: number[][] = [];
-    const gradient: number[] = [];
-    for (let i = 0; i < k; i++) {
-      hessian.push(new Array<number>(k).fill(0));
-      gradient.push(0);
+  for (let step = 0; step < steps; step++) {
+    const grad = new Array(k).fill(0);
+    for (let i = 0; i < n; i++) {
+      const p = sigmoid(dot(X[i], coef));
+      const err = p - y[i];
+      for (let j = 0; j < k; j++) grad[j] += err * X[i][j];
     }
-    for (let r = 0; r < X.length; r++) {
-      const row = X[r]!;
-      const p = logistic(dot(beta, row));
-      const weight = Math.max(p * (1 - p), 1e-9);
-      const gap = y[r]! - p;
-      for (let i = 0; i < k; i++) {
-        gradient[i] = gradient[i]! + row[i]! * gap;
-        for (let j = 0; j < k; j++) hessian[i]![j] = hessian[i]![j]! + row[i]! * row[j]! * weight;
-      }
+    for (let j = 0; j < k; j++) {
+      const penalty = j === 0 ? 0 : l2 * coef[j];
+      coef[j] -= lr * (grad[j] / n + penalty);
     }
-    for (let i = 0; i < k; i++) hessian[i]![i] = hessian[i]![i]! + ridge;
-    const move = solve(hessian, gradient);
-    beta = beta.map((v, i) => v + move[i]!);
   }
-  return beta;
+
+  return { coef };
 }
 
-/** Area under the ROC curve in Mann-Whitney form; tied scores share their average rank. */
-export function auc(scores: readonly number[], labels: readonly number[]): number {
-  const ordered = scores.map((score, index) => ({ score, index })).sort((a, b) => a.score - b.score);
-  const ranks = new Array<number>(scores.length).fill(0);
-  let start = 0;
-  while (start < ordered.length) {
-    let stop = start;
-    while (stop + 1 < ordered.length && ordered[stop + 1]!.score === ordered[start]!.score) stop++;
-    const shared = (start + 1 + stop + 1) / 2;
-    for (let k = start; k <= stop; k++) ranks[ordered[k]!.index] = shared;
-    start = stop + 1;
+// Column-wise z-scores, clipped to +-3 so a single outlier cannot dominate a fit.
+export function standardise(columns: number[][]): { z: number[][]; mean: number[]; sd: number[] } {
+  const mean: number[] = [];
+  const sd: number[] = [];
+  const z: number[][] = [];
+
+  for (const col of columns) {
+    const n = col.length;
+    const mu = n === 0 ? 0 : col.reduce((a, b) => a + b, 0) / n;
+    let variance = 0;
+    for (const x of col) variance += (x - mu) * (x - mu);
+    variance = n === 0 ? 0 : variance / n;
+    const sigma = Math.max(Math.sqrt(variance), 1e-9);
+    mean.push(mu);
+    sd.push(sigma);
+    z.push(col.map((x) => Math.max(-3, Math.min(3, (x - mu) / sigma))));
   }
+
+  return { z, mean, sd };
+}
+
+// Rank-based AUC; ties share the average rank, so a constant score gives 0.5.
+export function auc(scores: number[], labels: number[]): number {
+  const n = scores.length;
   let positives = 0;
-  for (const label of labels) if (label === 1) positives++;
-  const negatives = labels.length - positives;
+  for (const y of labels) if (y === 1) positives++;
+  const negatives = n - positives;
   if (positives === 0 || negatives === 0) return 0.5;
+
+  const order = scores
+    .map((score, i) => ({ score, i }))
+    .sort((a, b) => a.score - b.score);
+  const ranks = new Array(n).fill(0);
+  let pos = 0;
+  while (pos < n) {
+    let end = pos;
+    while (end + 1 < n && order[end + 1].score === order[pos].score) end++;
+    const avgRank = (pos + end) / 2 + 1;
+    for (let k = pos; k <= end; k++) ranks[order[k].i] = avgRank;
+    pos = end + 1;
+  }
+
   let rankSum = 0;
-  for (let i = 0; i < labels.length; i++) if (labels[i] === 1) rankSum += ranks[i]!;
+  for (let i = 0; i < n; i++) if (labels[i] === 1) rankSum += ranks[i];
   return (rankSum - (positives * (positives + 1)) / 2) / (positives * negatives);
 }
 
-/** Brier score: mean squared error of a probability forecast. Smaller is better. */
-export function brier(scores: readonly number[], labels: readonly number[]): number {
+export function brier(scores: number[], labels: number[]): number {
   if (scores.length === 0) return 0;
-  let total = 0;
-  for (let i = 0; i < scores.length; i++) total += (scores[i]! - labels[i]!) ** 2;
-  return total / scores.length;
+  let sum = 0;
+  for (let i = 0; i < scores.length; i++) {
+    const d = scores[i] - labels[i];
+    sum += d * d;
+  }
+  return sum / scores.length;
 }
 
-/** Seeded mulberry32 generator: same seed, same stream of numbers. */
-export function generator(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
+// Small, fast seeded PRNG (mulberry32).
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return function next(): number {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-/** An index in 0..n-1 drawn from the generator. */
-export function pick(random: () => number, n: number): number {
-  return Math.min(n - 1, Math.floor(random() * n));
+export function shuffleIndexes(n: number, seed: number): number[] {
+  const out = Array.from({ length: n }, (_, i) => i);
+  const rand = mulberry32(seed);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
+}
+
+// Deal the shuffled indexes round-robin so every index lands in exactly one fold.
+export function foldsOf(n: number, folds: number, seed: number): number[][] {
+  const order = shuffleIndexes(n, seed);
+  const out: number[][] = Array.from({ length: folds }, () => []);
+  for (let i = 0; i < order.length; i++) out[i % folds].push(order[i]);
+  return out;
 }
