@@ -147,7 +147,8 @@ function renderModelPanels() {
     el('table', { className: 'model-table' },
       el('thead', {}, el('tr', {}, ...['TERM', 'WITHOUT', 'WITH', 'VERDICT'].map((label) => el('th', {}, label)))),
       el('tbody', {}, ...valueRows)),
-    el('p', { className: 'model-foot' }, `implied = 10^a × TVL^b × category, then × token odds — all ${RADAR.accounting.ranked} values re-derived from that line at build time. Category multiplier is shrunk and capped to [0.4, 3.0].`));
+    el('p', { className: 'model-foot' }, `implied = 10^a × TVL^b × category, then × token odds — all ${RADAR.accounting.ranked} values re-derived from that line at build time. Category multiplier is shrunk and capped to [0.4, 3.0].`),
+    bandBlock(curve, RADAR.model.walk));
   const oddsRows = odds.terms.map((term) => {
     const featureIndex = odds.features.indexOf(term.key);
     const coefficient = featureIndex < 0 ? NaN : odds.coef[featureIndex + 1];
@@ -170,6 +171,22 @@ function renderModelPanels() {
     calibration,
     el('p', { className: 'model-foot' }, 'Odds fitted on which protocols already record a token — a proxy, not a forecast.'));
   document.querySelector('#models').replaceChildren(valuePanel, oddsPanel);
+}
+
+
+// The band block: how often a held-out peer actually landed inside the printed range,
+// and what each residual quantile means as a multiple of the fitted value.
+function bandBlock(curve, walk) {
+  const mult = (q) => `×${Math.pow(10, q).toFixed(2)}`;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const band = curve.band;
+  return el('div', { className: 'bands' },
+    el('p', { className: 'bands-title' }, 'PRINTED BANDS — HOW OFTEN A HELD-OUT PEER LANDS INSIDE THEM'),
+    el('table', { className: 'bands-table' },
+      el('tbody', {},
+        el('tr', {}, el('td', {}, 'P25–P75'), el('td', {}, `printed ${pct(0.5)}`), el('td', {}, `measured ${pct(walk.cov50)}`)),
+        el('tr', {}, el('td', {}, 'P10–P90'), el('td', {}, `printed ${pct(0.8)}`), el('td', {}, `measured ${pct(walk.cov80)}`)))),
+    el('p', { className: 'bands-note' }, `median miss ×${Number(walk.medianMultiple).toFixed(2)} over ${walk.n} held-out peers in five folds; residual quantiles as a multiple of the fitted value: ${mult(band.p10)} · ${mult(band.p25)} · ${mult(band.p50)} · ${mult(band.p75)} · ${mult(band.p90)}`));
 }
 
 // Create one clickable board row from a BoardRow record.

@@ -210,3 +210,11 @@ input { width: 100px; padding: 2px 5px; font-size: 9.5px; }
 .odds-table th:nth-child(2), .odds-table td:nth-child(2) { width: 90px; text-align: right; }
 .odds-table th:nth-child(3), .odds-table td:nth-child(3) { width: 90px; text-align: right; }
 .odds-table th:nth-child(4), .odds-table td:nth-child(4) { width: 90px; text-align: right; }
+
+/* the band block under the value model: printed range versus measured hold-out coverage */
+.bands { margin-top: 7px; padding-top: 5px; border-top: 1px solid var(--hair); }
+.bands-title { margin: 0 0 3px; color: var(--sub); font-size: 9px; font-weight: 700; letter-spacing: .06em; }
+.bands-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 9.5px; }
+.bands-table td { padding: 1px 0; }
+.bands-table td:nth-child(2), .bands-table td:nth-child(3) { text-align: right; }
+.bands-note { margin: 3px 0 0; color: var(--sub); font-size: 9px; line-height: 12px; }
